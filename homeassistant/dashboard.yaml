@@ -1,0 +1,257 @@
+# Formula 1 dashboard for Home Assistant
+# Paste this into a new dashboard: Settings > Dashboards > Add dashboard > New dashboard from scratch,
+# open it, then ⋮ > Edit dashboard > ⋮ > Raw configuration editor, replace everything and save.
+#
+# The entity names below are the ones F1 Sensor creates when its devices are named "F1 - Session",
+# "F1 - Drivers" etc. (sensor.f1_session_f1_current_session). If your entities are called
+# sensor.f1_current_session instead, replace "sensor.f1_session_f1_current_session" with that name.
+# The cards themselves find both naming styles on their own.
+
+views:
+- background: '#15151e'
+  cards:
+  - cards:
+    - card:
+        type: custom:f1-dash-session
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Race
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Sprint
+      type: conditional
+    - type: conditional
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state:
+        - Race
+        - Sprint
+      card:
+        type: vertical-stack
+        cards:
+        - type: custom:f1-dash-race-header
+        - type: custom:f1-dash-race-tower
+          title: Race Standings
+    - card:
+        title: Qualifying / Sprint Qualifying
+        type: custom:f1-dash-qualifying
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - condition: or
+        conditions:
+        - entity: sensor.f1_session_f1_current_session
+          state: Qualifying
+        - entity: sensor.f1_session_f1_current_session
+          state: Sprint Qualifying
+      type: conditional
+    - card:
+        history: 2
+        mode: race
+        title: Lap Times
+        type: custom:f1-dash-timing
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Qualifying
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Sprint Qualifying
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Race
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Sprint
+      type: conditional
+    - card:
+        type: custom:f1-dash-conditions
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Race
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Sprint
+      type: conditional
+    - card:
+        cards:
+        - title: Upcoming Grand Prix
+          type: custom:f1-dash-next-race
+        - type: custom:f1-dash-calendar
+        type: vertical-stack
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'off'
+      type: conditional
+    type: vertical-stack
+  - cards:
+    - card:
+        mode: results
+        title: Practice 1 Results
+        type: custom:f1-dash-timing
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'off'
+      - entity: sensor.f1_weekend_phase
+        state: after_fp1
+      type: conditional
+    - card:
+        mode: results
+        title: Practice 2 Results
+        type: custom:f1-dash-timing
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'off'
+      - entity: sensor.f1_weekend_phase
+        state: after_fp2
+      type: conditional
+    - card:
+        mode: results
+        title: Practice 3 Results
+        type: custom:f1-dash-timing
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'off'
+      - entity: sensor.f1_weekend_phase
+        state: after_fp3
+      type: conditional
+    - card:
+        title: Sprint Qualifying Results
+        type: custom:f1-dash-grid
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'off'
+      - entity: sensor.f1_weekend_phase
+        state: after_sprint_qualifying
+      type: conditional
+    - card:
+        source: sprint
+        title: Sprint Race Results
+        type: custom:f1-dash-results
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'off'
+      - entity: sensor.f1_weekend_phase
+        state: after_sprint
+      type: conditional
+    - card:
+        title: Qualifying Results
+        type: custom:f1-dash-grid
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'off'
+      - entity: sensor.f1_weekend_phase
+        state: after_qualifying
+      type: conditional
+    - type: conditional
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state:
+        - Race
+        - Sprint
+      card:
+        type: vertical-stack
+        cards:
+        - type: custom:f1-dash-race-control
+          title: Race Control
+          max: 10
+          visible: 3
+        - type: custom:f1-dash-investigations
+          title: Investigations & Penalties
+          max_height: 220
+        - type: custom:f1-dash-team-radio
+          title: Team Radio
+          max: 10
+          visible: 4
+        - type: custom:f1-dash-strategy
+          title: Tyre Strategy
+    - card:
+        title: Race Control
+        type: custom:f1-dash-race-control
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Race
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Sprint
+      type: conditional
+    - card:
+        title: Investigations & Penalties
+        type: custom:f1-dash-investigations
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Race
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Sprint
+      type: conditional
+    - card:
+        title: Pit Stops & Tyres
+        type: custom:f1-dash-pitstops
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Race
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Sprint
+      type: conditional
+    - card:
+        title: Tyre Statistics
+        type: custom:f1-dash-tyre-stats
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Race
+      - entity: sensor.f1_session_f1_current_session
+        state_not: Sprint
+      type: conditional
+    - card:
+        cards:
+        - kind: drivers
+          title: Driver Standings
+          type: custom:f1-dash-standings
+        - kind: constructors
+          title: Constructor Standings
+          type: custom:f1-dash-standings
+        - source: last_race
+          title: Last Race Results
+          type: custom:f1-dash-results
+        type: vertical-stack
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'off'
+      type: conditional
+    type: vertical-stack
+    view_layout:
+      position: sidebar
+  icon: mdi:racing-helmet
+  path: f1-live
+  title: F1 Live
+  type: sidebar
+- background: '#15151e'
+  icon: mdi:cog
+  max_columns: 2
+  path: settings
+  sections:
+  - cards:
+    - grid_options:
+        columns: full
+      title: Time Calibration
+      type: custom:f1-dash-calibration
+    type: grid
+  - cards:
+    - grid_options:
+        columns: full
+      title: Replay
+      type: custom:f1-dash-replay
+    type: grid
+  title: Settings
+  type: sections

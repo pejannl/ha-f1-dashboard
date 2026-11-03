@@ -1,0 +1,33 @@
+# Weekend phase sensor used by the F1 dashboard (sensor.f1_weekend_phase).
+# Shows which session of the coming / current Grand Prix weekend has started last:
+# before_weekend, after_fp1, after_fp2, after_fp3, after_sprint_qualifying, after_sprint,
+# after_qualifying, after_race.
+#
+# Add it to configuration.yaml. If configuration.yaml already has a "template:" line,
+# leave out the first line below and put the rest under your existing "template:".
+# Then: Settings > System > Restart (or Tools > YAML > Template entities).
+#
+# Uses the F1 Sensor entity sensor.f1_race_f1_next_race. If yours is called
+# sensor.f1_next_race, replace that name in the seven lines below.
+
+template:
+  - sensor:
+      - name: f1_weekend_phase
+        unique_id: f1_weekend_phase
+        state: >
+          {% set p1 = state_attr('sensor.f1_race_f1_next_race', 'first_practice_start_utc') %}
+          {% set p2 = state_attr('sensor.f1_race_f1_next_race', 'second_practice_start_utc') %}
+          {% set p3 = state_attr('sensor.f1_race_f1_next_race', 'third_practice_start_utc') %}
+          {% set sq = state_attr('sensor.f1_race_f1_next_race', 'sprint_qualifying_start_utc') %}
+          {% set sp = state_attr('sensor.f1_race_f1_next_race', 'sprint_start_utc') %}
+          {% set q = state_attr('sensor.f1_race_f1_next_race', 'qualifying_start_utc') %}
+          {% set r = state_attr('sensor.f1_race_f1_next_race', 'race_start_utc') %}
+          {% if r != None and now() > as_datetime(r) %}after_race
+          {% elif q != None and now() > as_datetime(q) %}after_qualifying
+          {% elif sp != None and now() > as_datetime(sp) %}after_sprint
+          {% elif sq != None and now() > as_datetime(sq) %}after_sprint_qualifying
+          {% elif p3 != None and now() > as_datetime(p3) %}after_fp3
+          {% elif p2 != None and now() > as_datetime(p2) %}after_fp2
+          {% elif p1 != None and now() > as_datetime(p1) %}after_fp1
+          {% else %}before_weekend
+          {% endif %}

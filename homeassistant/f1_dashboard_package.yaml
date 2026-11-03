@@ -1,0 +1,72 @@
+# Helper, automation and weekend phase sensor used by the F1 dashboard.
+# Option A – package: put this file in /config/packages/ and make sure configuration.yaml contains
+#   homeassistant:
+#     packages: !include_dir_named packages
+# then restart Home Assistant.
+# Option B – UI: create a Toggle helper named "F1 Session Active", paste the automation
+# below into a new automation (⋮ > Edit in YAML), and add the weekend phase sensor from
+# f1_weekend_phase.yaml to configuration.yaml.
+
+input_boolean:
+  f1_session_active:
+    name: F1 Session Active
+    icon: mdi:racing-helmet
+
+automation:
+  - id: f1_session_active_window
+    alias: F1 Session Active Window
+    description: Keeps f1_session_active on during a live session and 15 min after
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: sensor.f1_session_f1_session_status
+        to: live
+      - trigger: state
+        entity_id: sensor.f1_session_f1_session_status
+        to: suspended
+      - trigger: state
+        entity_id: sensor.f1_session_f1_session_status
+        from: live
+      - trigger: state
+        entity_id: sensor.f1_session_f1_session_status
+        from: suspended
+    actions:
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: sensor.f1_session_f1_session_status
+                state:
+                  - live
+                  - suspended
+            sequence:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.f1_session_active
+        default:
+          - delay:
+              minutes: 15
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.f1_session_active
+
+template:
+  - sensor:
+      - name: f1_weekend_phase
+        unique_id: f1_weekend_phase
+        state: >
+          {% set p1 = state_attr('sensor.f1_race_f1_next_race', 'first_practice_start_utc') %}
+          {% set p2 = state_attr('sensor.f1_race_f1_next_race', 'second_practice_start_utc') %}
+          {% set p3 = state_attr('sensor.f1_race_f1_next_race', 'third_practice_start_utc') %}
+          {% set sq = state_attr('sensor.f1_race_f1_next_race', 'sprint_qualifying_start_utc') %}
+          {% set sp = state_attr('sensor.f1_race_f1_next_race', 'sprint_start_utc') %}
+          {% set q = state_attr('sensor.f1_race_f1_next_race', 'qualifying_start_utc') %}
+          {% set r = state_attr('sensor.f1_race_f1_next_race', 'race_start_utc') %}
+          {% if r != None and now() > as_datetime(r) %}after_race
+          {% elif q != None and now() > as_datetime(q) %}after_qualifying
+          {% elif sp != None and now() > as_datetime(sp) %}after_sprint
+          {% elif sq != None and now() > as_datetime(sq) %}after_sprint_qualifying
+          {% elif p3 != None and now() > as_datetime(p3) %}after_fp3
+          {% elif p2 != None and now() > as_datetime(p2) %}after_fp2
+          {% elif p1 != None and now() > as_datetime(p1) %}after_fp1
+          {% else %}before_weekend
+          {% endif %}
