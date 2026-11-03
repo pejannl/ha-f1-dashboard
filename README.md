@@ -27,13 +27,34 @@ A **Settings** tab holds the live delay calibration and the replay controls of F
 
 - Home Assistant 2026.1 or newer (tested on 2026.10).
 - [F1 Sensor](https://github.com/Nicxe/f1_sensor) **6.1.0 or newer**, with live data switched on.
-  Team radio and replay need those F1 Sensor features enabled.
+  Team radio, pit stop details and replay need F1TV access in F1 Sensor (see *F1 account* below).
 - The helper `input_boolean.f1_session_active` and the automation *F1 Session Active Window*
   (see `homeassistant/f1_dashboard_package.yaml`).
 - The template sensor `sensor.f1_weekend_phase` (see `homeassistant/f1_weekend_phase.yaml`),
   which picks the session results shown between sessions.
 
 No other custom cards (card-mod etc.) are needed.
+
+## F1 account (optional)
+
+Most of the dashboard works on F1 Sensor's public live timing, without any account:
+session, lap counter, track status, safety car, weather, race standings (positions, interval,
+gap, sectors, lap times, tyres), qualifying timing, race control, investigations & penalties,
+tyre strategy, and everything shown between sessions.
+
+A few parts only get data when F1 Sensor has **F1TV access** (a free Formula 1 account is enough
+for these):
+
+- **Team radio** – without access the card shows *No team radio yet*.
+- **Pit stop details** – stop count, stationary time and pit lane time in the race standings, and
+  the pit stops card. The *Pit* marker itself works without access.
+- **Replay** – downloading and playing finished sessions.
+
+Access is set up in F1 Sensor itself, not in this dashboard. See
+[F1 Sensor – F1TV Auth](https://nicxe.github.io/f1_sensor/features/f1tv-auth) for how to connect,
+what each access level provides, and how the token is renewed. According to that page these
+access levels are observations from tests, not guarantees from Formula 1, and the sign-in lasts
+about 30 days.
 
 ## Installation
 
