@@ -6,6 +6,8 @@ A complete Formula 1 dashboard for Home Assistant, built on the data of the
 [F1 Sensor](https://github.com/Nicxe/f1_sensor) integration. All cards share one dark theme, so the
 dashboard looks like one piece instead of a collection of different cards.
 
+The dashboard was designed for use on **10" tablets**.
+
 The dashboard switches by itself between:
 
 - **Between sessions** – upcoming Grand Prix with countdown and weekend schedule, season calendar,
