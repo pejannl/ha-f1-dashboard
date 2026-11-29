@@ -1,5 +1,7 @@
 # F1 Dashboard Cards for Home Assistant
 
+[![Open in Marketplace](https://img.shields.io/badge/Open%20in-Marketplace-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pejannl&repository=ha-f1-dashboard&category=plugin)
+
 A complete Formula 1 dashboard for Home Assistant, built on the data of the
 [F1 Sensor](https://github.com/Nicxe/f1_sensor) integration. All cards share one dark theme, so the
 dashboard looks like one piece instead of a collection of different cards.
@@ -69,11 +71,15 @@ Upgrading from 1.1.0? See *Upgrading from 1.1.0* in `CHANGELOG.md`: add the new 
 
 ### 1. The cards
 
-**HACS / Marketplace (custom repository)**
-1. HACS (called *Marketplace* from Home Assistant 2026.11) → ⋮ → *Custom repositories* →
-   add this repository's URL, type **Dashboard**.
-2. Install *F1 Dashboard Cards* and reload the browser. HACS registers the resource
-   (`/hacsfiles/<repository>/f1-dashboard-cards.js`) for you and updates it with every new release.
+**Marketplace (HACS) – one click**
+
+[![Open in Marketplace](https://img.shields.io/badge/Open%20in-Marketplace-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pejannl&repository=ha-f1-dashboard&category=plugin)
+
+1. Click the button above. It opens your own Home Assistant on this repository in the Marketplace
+   (Home Assistant 2026.11 or newer; HACS on older versions). Confirm adding it as a custom repository
+   of type **Dashboard** if asked.
+2. Click *Download* and reload the browser. The Marketplace registers the card resource for you
+   and offers every new release as an update.
 3. Do **not** also add the manual loader below; use one way or the other.
 
 **Manual**
