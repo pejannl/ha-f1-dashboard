@@ -3,7 +3,8 @@
 #   homeassistant:
 #     packages: !include_dir_named packages
 # then restart Home Assistant.
-# Option B – UI: create a Toggle helper named "F1 Session Active", paste the automation
+# Option B – UI: create a Toggle helper named "F1 Session Active", a Text helper named "F1 Last Session"
+# (and, for kiosk mode, a Toggle helper named "F1 Kiosk Mode"), paste each of the two automations
 # below into a new automation (⋮ > Edit in YAML), and add the weekend phase sensor from
 # f1_weekend_phase.yaml to configuration.yaml.
 
@@ -11,6 +12,19 @@ input_boolean:
   f1_session_active:
     name: F1 Session Active
     icon: mdi:racing-helmet
+  # optional: tap the main title of the dashboard to hide / show the top bar and sidebar
+  # (needs the Kiosk Mode card, see README > Kiosk mode)
+  f1_kiosk_mode:
+    name: F1 Kiosk Mode
+    icon: mdi:fullscreen
+
+input_text:
+  # name of the last session (e.g. "Qualifying"); stays when F1 Sensor drops the name after the
+  # chequered flag, so the dashboard keeps the session's layout for the last 15 minutes
+  f1_last_session:
+    name: F1 Last Session
+    icon: mdi:flag-checkered
+    max: 50
 
 automation:
   - id: f1_session_active_window
@@ -48,6 +62,38 @@ automation:
           - action: input_boolean.turn_off
             target:
               entity_id: input_boolean.f1_session_active
+
+  # kept separate from F1 Session Active Window: that automation restarts on each trigger,
+  # and an extra trigger there would cancel its 15-minute countdown
+  - id: f1_last_session
+    alias: F1 Last Session
+    description: Copies the session name into F1 Last Session whenever F1 Sensor reports a real name
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: state
+        entity_id: sensor.f1_session_f1_current_session
+        not_to:
+          - unknown
+          - unavailable
+          - ""
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: sensor.f1_session_f1_current_session
+            state:
+              - unknown
+              - unavailable
+              - ""
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.f1_last_session
+        data:
+          value: "{{ states('sensor.f1_session_f1_current_session')[:50] }}"
 
 template:
   - sensor:

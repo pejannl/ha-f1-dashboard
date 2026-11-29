@@ -8,7 +8,9 @@ The dashboard switches by itself between:
 
 - **Between sessions** – upcoming Grand Prix with countdown and weekend schedule, season calendar,
   driver and constructor standings, last race results, and the results of the sessions held so far this weekend.
-- **Practice** – session header, lap times, track conditions, race control, pit stops and tyre statistics.
+- **Free Practice** – header with FP1/FP2/FP3, time left, track status and weather; timing sorted on
+  best lap with gap to P1, interval, laps, sectors of the current lap, last lap and tyre; race control,
+  investigations & penalties, team radio, tyre statistics and tyres (current set new/used, tyre of the best lap).
 - **Qualifying / Sprint Qualifying** – live timing with Q1–Q3 times, sectors of the current lap
   (purple / green / yellow), last lap, tyres, deleted lap times and a chequered flag once a driver
   has finished his last lap.
@@ -19,21 +21,25 @@ The dashboard switches by itself between:
 
 A **Settings** tab holds the live delay calibration and the replay controls of F1 Sensor.
 
-| Race | Qualifying | Between sessions |
-|---|---|---|
-| ![Race](images/race-view.png) | ![Qualifying](images/qualifying.png) | ![Between sessions](images/between-sessions.png) |
+Tap the main title (the Grand Prix name, or *Upcoming Grand Prix*) to hide or show Home Assistant's top bar
+and sidebar – handy on a TV or a wall tablet (optional, see *Kiosk mode*).
+
+| Race | Qualifying | Free Practice | Between sessions |
+|---|---|---|---|
+| ![Race](images/race-view.png) | ![Qualifying](images/qualifying.png) | ![Free Practice](images/practice.png) | ![Between sessions](images/between-sessions.png) |
 
 ## Requirements
 
-- Home Assistant 2026.1 or newer (tested on 2026.10).
+- Home Assistant 2026.1 or newer (tested on 2026.10 and 2026.11).
 - [F1 Sensor](https://github.com/Nicxe/f1_sensor) **6.1.0 or newer**, with live data switched on.
   Team radio, pit stop details and replay need F1TV access in F1 Sensor (see *F1 account* below).
-- The helper `input_boolean.f1_session_active` and the automation *F1 Session Active Window*
-  (see `homeassistant/f1_dashboard_package.yaml`).
+- The helpers `input_boolean.f1_session_active` and `input_text.f1_last_session`, and the automations
+  *F1 Session Active Window* and *F1 Last Session* (see `homeassistant/f1_dashboard_package.yaml`).
 - The template sensor `sensor.f1_weekend_phase` (see `homeassistant/f1_weekend_phase.yaml`),
   which picks the session results shown between sessions.
 
-No other custom cards (card-mod etc.) are needed.
+No other custom cards (card-mod etc.) are needed. The optional kiosk mode uses the
+[Kiosk Mode](https://github.com/NemesisRE/kiosk-mode) card (see *Kiosk mode* below).
 
 ## F1 account (optional)
 
@@ -58,11 +64,17 @@ about 30 days.
 
 ## Installation
 
+Upgrading from 1.1.0? See *Upgrading from 1.1.0* in `CHANGELOG.md`: add the new helper and automation
+(step 2) and paste the new dashboard (step 4).
+
 ### 1. The cards
 
-**HACS (custom repository)**
-1. HACS → ⋮ → *Custom repositories* → add this repository's URL, type **Dashboard**.
-2. Install *F1 Dashboard Cards*. HACS registers the resource for you.
+**HACS / Marketplace (custom repository)**
+1. HACS (called *Marketplace* from Home Assistant 2026.11) → ⋮ → *Custom repositories* →
+   add this repository's URL, type **Dashboard**.
+2. Install *F1 Dashboard Cards* and reload the browser. HACS registers the resource
+   (`/hacsfiles/<repository>/f1-dashboard-cards.js`) for you and updates it with every new release.
+3. Do **not** also add the manual loader below; use one way or the other.
 
 **Manual**
 1. Copy `dist/f1-dashboard-cards.js` and `extras/f1-dashboard-loader.js` to
@@ -72,10 +84,20 @@ about 30 days.
    The loader makes the browser fetch a fresh copy of the cards on every page load, so updates
    show up without clearing the cache.
 
-### 2. Helper and automation
+### 2. Helpers and automations
 
-Use `homeassistant/f1_dashboard_package.yaml` as a package, or create the toggle helper
-*F1 Session Active* and the automation from that file in the UI.
+Use `homeassistant/f1_dashboard_package.yaml` as a package (put it in `/config/packages/` and restart
+Home Assistant), or create these in the UI:
+
+1. Settings → Devices & services → Helpers → *Create helper* → **Toggle**, name **F1 Session Active**.
+2. *Create helper* → **Text**, name **F1 Last Session** (maximum length 50).
+3. Settings → Automations → *Create automation* → ⋮ → *Edit in YAML*: paste the automation
+   *F1 Session Active Window* from the package file and save.
+4. Do the same for the second automation in that file, *F1 Last Session*.
+
+*F1 Session Active* keeps the dashboard in session mode during a session and for 15 minutes after it.
+*F1 Last Session* remembers which session that was, because F1 Sensor drops the session name as soon as
+the session ends; without it the layout would change after the chequered flag.
 
 ### 3. Weekend phase sensor
 
@@ -92,13 +114,31 @@ of that session in the side column.
 
 Create a new dashboard, open the raw configuration editor and paste `homeassistant/dashboard.yaml`.
 
+### 5. Kiosk mode (optional)
+
+Hides Home Assistant's top bar and sidebar on this dashboard with a tap on the main title.
+
+1. Install **Kiosk Mode** (version 9 or newer) from HACS / the Marketplace.
+2. Create the toggle helper **F1 Kiosk Mode** (`input_boolean.f1_kiosk_mode`) – already included in the package of step 2.
+3. `homeassistant/dashboard.yaml` already contains the rest:
+   ```yaml
+   kiosk_mode:
+     kiosk: '[[[ is_state("input_boolean.f1_kiosk_mode", "on") ]]]'
+   ```
+   and `kiosk_toggle: input_boolean.f1_kiosk_mode` on the cards of the main column.
+
+A single tap on the title switches the helper; tap again to bring the bars back. The helper is shared, so every
+screen showing the dashboard switches together. If Kiosk Mode is not installed, the tap shows a short message and
+changes nothing.
+
 ## Entity names
 
 F1 Sensor names its entities in one of two ways, depending on the install:
 `sensor.f1_drivers_f1_driver_positions` or `sensor.f1_driver_positions`.
-The cards find either one by themselves. The **dashboard conditions, the automation and the weekend phase sensor** use
-the first style; if yours are the second style, replace `sensor.f1_session_f1_current_session`,
-`sensor.f1_session_f1_session_status` and `sensor.f1_race_f1_next_race` in those files.
+The cards find either one by themselves. The **automations and the weekend phase sensor** use the first style; if yours are the second style,
+replace `sensor.f1_session_f1_current_session`, `sensor.f1_session_f1_session_status` and
+`sensor.f1_race_f1_next_race` in `homeassistant/f1_dashboard_package.yaml` and
+`homeassistant/f1_weekend_phase.yaml`. The dashboard itself only uses the helpers, so it needs no change.
 
 Any card can also be pointed at a specific entity, e.g.:
 
@@ -117,16 +157,19 @@ Option names: `session`, `status`, `lap_count`, `track_status`, `weather`, `form
 
 | Card | Options |
 |---|---|
-| `custom:f1-dash-next-race` | `title` |
+| `custom:f1-dash-next-race` | `title`, `kiosk_toggle` |
 | `custom:f1-dash-calendar` | `title` |
 | `custom:f1-dash-standings` | `kind: drivers \| constructors`, `title` |
 | `custom:f1-dash-results` | `source: last_race \| sprint`, `title` |
 | `custom:f1-dash-grid` | `title` (qualifying result / starting grid) |
-| `custom:f1-dash-session` | session header for practice |
+| `custom:f1-dash-session` | session header for practice, `kiosk_toggle` |
 | `custom:f1-dash-timing` | `mode: race \| results`, `history` (number of earlier laps), `title` |
 | `custom:f1-dash-conditions` | `title` |
 | `custom:f1-dash-qualifying` | `title` |
-| `custom:f1-dash-race-header` | – |
+| `custom:f1-dash-quali-header` | header for qualifying (Q1–Q3 / SQ1–SQ3) and free practice (FP1–FP3), with time left, `kiosk_toggle` |
+| `custom:f1-dash-practice` | `title` (free practice timing) |
+| `custom:f1-dash-tyres` | `title` (current tyre, and the tyre of the best lap / each qualifying part) |
+| `custom:f1-dash-race-header` | `kiosk_toggle` |
 | `custom:f1-dash-race-tower` | `title` |
 | `custom:f1-dash-race-control` | `max` (messages kept, default 10), `visible` (shown before scrolling), `title` |
 | `custom:f1-dash-investigations` | `max_height` (px, then scrolls), `title` |
@@ -140,12 +183,15 @@ Option names: `session`, `status`, `lap_count`, `track_status`, `weather`, `form
 
 ## Good to know
 
+- `kiosk_toggle: <input_boolean>` (on the cards marked above): tapping the card's title switches that helper.
+  Used for kiosk mode; it checks first that the Kiosk Mode card is installed.
+
 - F1 Sensor only keeps the last few race control messages and team radio clips, and it only
   reports the current tyre. The cards therefore collect messages, clips, tyre stints, sector times
   and pit stops **in the browser** (local storage) during a session. A browser that opens the
   dashboard halfway through a race starts with what F1 Sensor still has; earlier stints show as
   hatched bars.
-- Live data stays on screen for 15 minutes after a session ends.
+- Live data stays on screen for 15 minutes after a session ends, in the layout of that session.
 - Places gained/lost use the grid position F1 Sensor reports. When a replay is started halfway a
   race, F1 Sensor has not seen the start and the column shows no changes.
 - The dashboard uses the *Formula1* font when it is available in the browser and falls back to a

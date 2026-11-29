@@ -2,10 +2,16 @@
 # Paste this into a new dashboard: Settings > Dashboards > Add dashboard > New dashboard from scratch,
 # open it, then ⋮ > Edit dashboard > ⋮ > Raw configuration editor, replace everything and save.
 #
-# The entity names below are the ones F1 Sensor creates when its devices are named "F1 - Session",
-# "F1 - Drivers" etc. (sensor.f1_session_f1_current_session). If your entities are called
-# sensor.f1_current_session instead, replace "sensor.f1_session_f1_current_session" with that name.
-# The cards themselves find both naming styles on their own.
+# The layout is chosen with input_boolean.f1_session_active and input_text.f1_last_session
+# (both from homeassistant/f1_dashboard_package.yaml). F1 Last Session keeps the name of the last
+# session (e.g. "Qualifying"), so the layout stays the same after the chequered flag until
+# F1 Session Active switches off 15 minutes later.
+# The cards themselves find both F1 Sensor naming styles on their own.
+
+# Kiosk mode (optional, needs the Kiosk Mode card v9 or newer): tapping the main title switches
+# input_boolean.f1_kiosk_mode, and the top bar and sidebar are hidden while it is on.
+kiosk_mode:
+  kiosk: '[[[ is_state("input_boolean.f1_kiosk_mode", "on") ]]]'
 
 views:
 - background: '#15151e'
@@ -13,19 +19,30 @@ views:
   - cards:
     - card:
         type: custom:f1-dash-session
+        kiosk_toggle: input_boolean.f1_kiosk_mode
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Race
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Sprint
+      - entity: input_text.f1_last_session
+        state_not: Qualifying
+      - entity: input_text.f1_last_session
+        state_not: Sprint Qualifying
+      - entity: input_text.f1_last_session
+        state_not: Practice 1
+      - entity: input_text.f1_last_session
+        state_not: Practice 2
+      - entity: input_text.f1_last_session
+        state_not: Practice 3
       type: conditional
     - type: conditional
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state:
         - Race
         - Sprint
@@ -33,21 +50,42 @@ views:
         type: vertical-stack
         cards:
         - type: custom:f1-dash-race-header
+          kiosk_toggle: input_boolean.f1_kiosk_mode
         - type: custom:f1-dash-race-tower
           title: Race Standings
     - card:
-        title: Qualifying / Sprint Qualifying
-        type: custom:f1-dash-qualifying
+        type: vertical-stack
+        cards:
+        - type: custom:f1-dash-quali-header
+          kiosk_toggle: input_boolean.f1_kiosk_mode
+        - title: Qualifying / Sprint Qualifying
+          type: custom:f1-dash-qualifying
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
       - condition: or
         conditions:
-        - entity: sensor.f1_session_f1_current_session
+        - entity: input_text.f1_last_session
           state: Qualifying
-        - entity: sensor.f1_session_f1_current_session
+        - entity: input_text.f1_last_session
           state: Sprint Qualifying
       type: conditional
+    - type: conditional
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: input_text.f1_last_session
+        state:
+        - Practice 1
+        - Practice 2
+        - Practice 3
+      card:
+        type: vertical-stack
+        cards:
+        - type: custom:f1-dash-quali-header
+          kiosk_toggle: input_boolean.f1_kiosk_mode
+        - type: custom:f1-dash-practice
+          title: Free Practice
     - card:
         history: 2
         mode: race
@@ -56,30 +94,48 @@ views:
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Qualifying
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Sprint Qualifying
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Race
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Sprint
+      - entity: input_text.f1_last_session
+        state_not: Practice 1
+      - entity: input_text.f1_last_session
+        state_not: Practice 2
+      - entity: input_text.f1_last_session
+        state_not: Practice 3
       type: conditional
     - card:
         type: custom:f1-dash-conditions
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Race
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Sprint
+      - entity: input_text.f1_last_session
+        state_not: Qualifying
+      - entity: input_text.f1_last_session
+        state_not: Sprint Qualifying
+      - entity: input_text.f1_last_session
+        state_not: Practice 1
+      - entity: input_text.f1_last_session
+        state_not: Practice 2
+      - entity: input_text.f1_last_session
+        state_not: Practice 3
       type: conditional
     - card:
         cards:
         - title: Upcoming Grand Prix
           type: custom:f1-dash-next-race
-        - type: custom:f1-dash-calendar
+          kiosk_toggle: input_boolean.f1_kiosk_mode
+        - title: 2026 Season Calendar
+          type: custom:f1-dash-calendar
         type: vertical-stack
       conditions:
       - entity: input_boolean.f1_session_active
@@ -149,7 +205,7 @@ views:
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state:
         - Race
         - Sprint
@@ -172,12 +228,14 @@ views:
     - card:
         title: Race Control
         type: custom:f1-dash-race-control
+        max: 10
+        visible: 3
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Race
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Sprint
       type: conditional
     - card:
@@ -186,31 +244,45 @@ views:
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Race
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Sprint
       type: conditional
-    - card:
-        title: Pit Stops & Tyres
-        type: custom:f1-dash-pitstops
+    - type: conditional
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
+        state:
+        - Practice 1
+        - Practice 2
+        - Practice 3
+      card:
+        type: custom:f1-dash-team-radio
+        title: Team Radio
+        max: 10
+        visible: 4
+    - type: conditional
+      conditions:
+      - entity: input_boolean.f1_session_active
+        state: 'on'
+      - entity: input_text.f1_last_session
         state_not: Race
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Sprint
-      type: conditional
-    - card:
-        title: Tyre Statistics
+      card:
         type: custom:f1-dash-tyre-stats
+        title: Tyre Statistics
+    - card:
+        type: custom:f1-dash-tyres
+        title: Tyres
       conditions:
       - entity: input_boolean.f1_session_active
         state: 'on'
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Race
-      - entity: sensor.f1_session_f1_current_session
+      - entity: input_text.f1_last_session
         state_not: Sprint
       type: conditional
     - card:

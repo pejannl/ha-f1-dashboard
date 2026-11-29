@@ -1,5 +1,5 @@
 /*
- * F1 dashboard cards — own cards for the Formula 1 dashboard, one consistent theme.
+ * F1 dashboard cards v1.1.1 — own cards for the Formula 1 dashboard, one consistent theme.
  * Reads the F1 Sensor integration entities directly (no other F1 cards needed).
  * File: /config/www/f1-dashboard-cards.js  →  resource /local/f1-dashboard-cards.js (JavaScript module)
  *
@@ -8,6 +8,7 @@
  *   custom:f1-dash-session         Live session header (session, status, lap, time left, track status, weather)
  *   custom:f1-dash-timing          Lap times (race) or session results (practice)        mode: race | results
  *   custom:f1-dash-qualifying      Qualifying / Sprint Qualifying timing (Q1 / Q2 / Q3)
+ *   custom:f1-dash-practice        Free Practice timing (best lap, gap, interval, laps, sectors, tyre)
  *   custom:f1-dash-conditions      Track conditions
  *   custom:f1-dash-next-race       Upcoming Grand Prix with countdown and weekend schedule
  *   custom:f1-dash-calendar        Season calendar
@@ -235,6 +236,19 @@ function keepLast(id, s) {
 }
 
 // ---------- base card ----------
+// Is the Kiosk Mode card (NemesisRE/kiosk-mode) loaded? Home Assistant loads dashboard resources as
+// <script type="module"> elements; as a fallback an admin can read the resource list.
+let F1_KIOSK_OK = null;
+async function f1KioskInstalled(hass) {
+  if (F1_KIOSK_OK) return true;
+  if ([...document.querySelectorAll('script[src]')].some(s => /kiosk-mode/i.test(s.src))) return (F1_KIOSK_OK = true);
+  try {
+    const res = await hass.callWS({ type: 'lovelace/resources' });
+    if ((res || []).some(r => /kiosk-mode/i.test(r.url || ''))) return (F1_KIOSK_OK = true);
+  } catch (err) { /* not an admin: the resource list can't be read */ }
+  return false;
+}
+
 class F1Base extends HTMLElement {
   setConfig(config) {
     this._config = Object.assign({}, config || {});
@@ -273,7 +287,7 @@ class F1Base extends HTMLElement {
     this._key = key;
     if (!this.shadowRoot) {
       this.attachShadow({ mode: 'open' });
-      this.shadowRoot.addEventListener('click', e => this._onClick(e));
+      this.shadowRoot.addEventListener('click', e => { if (!this._kioskClick(e)) this._onClick(e); });
       this.shadowRoot.addEventListener('change', e => this._onChange(e));
     }
     let body;
@@ -281,6 +295,7 @@ class F1Base extends HTMLElement {
     // keep the scroll position of scrollable lists when the card re-draws
     const scrolls = [...this.shadowRoot.querySelectorAll('[data-scroll]')].map(e => [e.dataset.scroll, e.scrollTop]);
     this.shadowRoot.innerHTML = `<style>${STYLE_ALL()}</style><ha-card>${body}</ha-card>`;
+    if (this._config.kiosk_toggle) this.shadowRoot.querySelectorAll('[data-kiosk]').forEach(e => { e.style.cursor = 'pointer'; });
     scrolls.forEach(([k, top]) => { const e = this.shadowRoot.querySelector(`[data-scroll="${k}"]`); if (e) e.scrollTop = top; });
     this.fitVisible();
   }
@@ -302,7 +317,7 @@ class F1Base extends HTMLElement {
     if (!box.style.maxHeight) requestAnimationFrame(apply);
   }
   head(title, extra) {
-    return `<div class="hd"><div class="bar"></div><div class="t">${esc(title)}</div>${extra ? `<div class="x">${extra}</div>` : ''}</div>`;
+    return `<div class="hd"><div class="bar"></div><div class="t" data-kiosk>${esc(title)}</div>${extra ? `<div class="x">${extra}</div>` : ''}</div>`;
   }
   // driver lookup by racing number and by three-letter code (team colours, names)
   driverMaps() {
@@ -319,6 +334,21 @@ class F1Base extends HTMLElement {
     return `<div class="drv"><span class="stripe" style="background:${esc(color || 'var(--f1-faint)')}"></span><span class="tla">${esc(tla || '–')}</span>${sub ? `<span class="nm">${esc(sub)}</span>` : ''}</div>`;
   }
   call(domain, service, data) { this._hass.callService(domain, service, data); }
+  // option kiosk_toggle: <input_boolean>. Tapping the card's title switches that helper, which the dashboard's
+  // kiosk_mode settings follow (top bar and sidebar hidden / shown). Needs the Kiosk Mode card (HACS / Marketplace).
+  _toast(message) {
+    this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message }, bubbles: true, composed: true }));
+  }
+  _kioskClick(e) {
+    const eid = this._config && this._config.kiosk_toggle;
+    if (!eid || !e.target.closest('[data-kiosk]')) return false;
+    if (!this._hass.states[eid]) { this._toast(`Kiosk toggle: ${eid} does not exist`); return true; }
+    f1KioskInstalled(this._hass).then(ok => {
+      if (ok) this._hass.callService('input_boolean', 'toggle', { entity_id: eid });
+      else this._toast('Kiosk Mode is not installed: install "Kiosk Mode" from HACS / the Marketplace first');
+    });
+    return true;
+  }
   _onClick() {}
   _onChange() {}
 }
@@ -665,7 +695,7 @@ class F1Qualifying extends F1Base {
         ${qCell(d, 1)}${qCell(d, 2)}${qCell(d, 3)}
         ${sec(1)}${sec(2)}${sec(3)}
         <td class="r">${ll && qs.isDeleted(d.racing_number, ll) ? `<s class="red" title="Time deleted">${esc(ll)}</s>` : esc(ll || '–')}</td>
-        <td class="r">${t ? tyreHtml(t.compound, t.compound_color, t.stint_laps != null ? esc(t.stint_laps) : '') : ''}</td>
+        <td class="r">${t ? `<span class="tyr">${tyreHtml(t.compound, t.compound_color, '')}<span class="age">${t.stint_laps != null ? esc(t.stint_laps) : ''}</span></span>` : ''}</td>
       </tr>`;
     }).join('');
     return `${this.head(title, extra)}<div class="bd scroll"><table>
@@ -919,6 +949,62 @@ class F1Investigations extends F1Base {
       ${all.map(e => `<div class="msg" style="align-items:flex-start"><div class="tm">${e.x.lap != null ? `L${esc(e.x.lap)}` : fmtTime(toDate(e.x.utc))}</div>
         <div class="txt">${drv(e.x.drivers || (e.x.driver ? [e.x.driver] : []))}${e.chip}
           ${[e.x.location, e.x.reason].filter(Boolean).length ? `<div class="mut" style="font-size:12px;margin-top:2px">${esc([e.x.location, e.x.reason].filter(Boolean).join(' · '))}</div>` : ''}</div></div>`).join('')}</div>`;
+  }
+}
+
+// ---------- Tyres (practice / qualifying) ----------
+// Current tyre per driver, and the tyre each driver used for his best lap: one column per qualifying part
+// (Q1-Q3 / SQ1-SQ3), or one "Best lap" column in practice. F1 Sensor doesn't report that last part,
+// so the card notes the tyre a driver is on when his best time improves (kept in the browser per session).
+class F1Tyres extends F1Base {
+  watch() { return ['tyres', 'positions', 'session']; }
+  getCardSize() { return 10; }
+  render() {
+    const title = this._config.title || 'Tyres';
+    const ses = this.st('session'), ps = this.st('positions');
+    const list = (ps && ps.attributes && ps.attributes.drivers) || [];
+    const tyres = {}; ((this.attr('tyres', 'drivers')) || []).forEach(t => { tyres[String(t.racing_number)] = t; });
+    if (!list.length && !Object.keys(tyres).length) return `${this.head(title)}<div class="bd"><div class="empty">No tyre data yet.</div></div>`;
+    const label = okState(ses) ? ses.state : '';
+    const quali = /qualifying/i.test(label);
+    const sprint = /sprint/i.test(label);
+    const parts = quali ? [1, 2, 3] : ['best'];
+    const timeOf = (d, p) => p === 'best' ? d.best_lap_time : d[`q${p}_time`];
+    const store = sessionStore(`tyrebest:${label}:${(ses && ses.attributes && ses.attributes.session_key) || ''}`);
+    const b = store.data.b || (store.data.b = {});
+    // times that already existed when this browser first saw the session: the tyre can't be known for sure
+    const firstLook = !store.data.started;
+    if (firstLook) store.data.started = Date.now();
+    let changed = firstLook;
+    list.forEach(d => {
+      const rn = String(d.racing_number), t = tyres[rn];
+      if (!t || !t.compound) return;
+      const rec = b[rn] || (b[rn] = {});
+      parts.forEach(p => {
+        const tm = timeOf(d, p);
+        if (!tm) return;
+        const old = rec[p];
+        if (!old || old.t !== tm) { rec[p] = { t: tm, c: String(t.compound).toUpperCase(), u: firstLook }; changed = true; }
+      });
+    });
+    if (changed) store.save(store.data);
+    const rows = list.slice().sort((x, y) => (parseInt(x.current_position) || 99) - (parseInt(y.current_position) || 99));
+    const cell = r => !r ? '<span class="faint">–</span>'
+      : (r.u ? `<span style="opacity:.4" title="Lap set before this dashboard was opened: tyre not certain">${tyreHtml(r.c, null, '')}</span>` : tyreHtml(r.c, null, ''));
+    const body = rows.map(d => {
+      const rn = String(d.racing_number), t = tyres[rn], rec = b[rn] || {};
+      const now = t && t.compound ? tyreHtml(t.compound, t.compound_color,
+        `${t.stint_laps != null ? esc(t.stint_laps) : ''}${t.new === true ? ' · new' : (t.new === false ? ' · used' : '')}`) : '<span class="faint">–</span>';
+      return `<tr class="${d.retired || d.stopped ? 'out' : ''}">
+        <td class="pos">${esc(d.current_position || '–')}</td>
+        <td>${this.drvCell(d.tla, null, d.team_color)}</td>
+        <td>${now}</td>
+        ${parts.map(p => `<td class="r">${cell(rec[p])}</td>`).join('')}
+      </tr>`;
+    }).join('');
+    const heads = parts.map(p => `<th class="r">${p === 'best' ? 'Best lap' : `${sprint ? 'SQ' : 'Q'}${p}`}</th>`).join('');
+    return `${this.head(title)}<div class="bd scroll"><table>
+      <tr><th class="r">P</th><th>Driver</th><th>Now</th>${heads}</tr>${body}</table></div>`;
   }
 }
 
@@ -1201,6 +1287,9 @@ select.mini-sel { font-size:12px; padding:4px 8px; border-radius:8px; max-width:
 // Compact: Grand Prix + session, lap counter, one status line (track status + overtake mode), weather row.
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 class F1RaceHeader extends F1Base {
+  progressHtml(cur, total) {
+    return `Lap <b>${cur != null ? esc(cur) : '–'}</b>${total ? `<span class="mut"> / ${esc(total)}</span>` : ''}`;
+  }
   watch() { return ['session', 'status', 'lap_count', 'track_status', 'weather', 'positions', 'overtake', 'safety_car', 'next_race']; }
   getCardSize() { return 3; }
   render() {
@@ -1238,14 +1327,35 @@ class F1RaceHeader extends F1Base {
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
           ${flag ? `<img src="${esc(flag)}" alt="" onerror="this.remove()" style="width:40px;height:27px;object-fit:cover;border-radius:3px;flex:none">` : ''}
           <div style="flex:1;min-width:140px">
-            <div style="font-size:24px;font-weight:800;line-height:1.1">${esc(name)}</div>
+            <div data-kiosk style="font-size:24px;font-weight:800;line-height:1.1">${esc(name)}</div>
             <div class="mut" style="font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-top:2px">${esc(label)}</div>
           </div>
-          <div style="font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap">Lap <b>${cur != null ? esc(cur) : '–'}</b>${total ? `<span class="mut"> / ${esc(total)}</span>` : ''}</div>
+          <div style="font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap">${this.progressHtml(cur, total)}</div>
           ${status.length ? `<span class="chip ${chipCls}" style="font-size:12px;padding:6px 12px"><span class="dot"></span>${status.map(esc).join(' · ')}</span>` : ''}
         </div>
         <div class="wx">${cells.map(([l, v]) => `<div><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}</div>
       </div>`;
+  }
+}
+
+// ---------- Qualifying header ----------
+// Same layout as the race header; shows the qualifying part and the time left instead of the lap counter.
+// Also used for Free Practice (time left only).
+class F1QualiHeader extends F1RaceHeader {
+  watch() { return super.watch().concat(['time_remaining']); }
+  progressHtml() {
+    const ses = this.st('session'), ps = this.st('positions'), tr = this.st('time_remaining');
+    const label = okState(ses) ? ses.state : '';
+    // practice uses the same header: no qualifying part there, only the time left
+    let part = /qualifying/i.test(label) ? (ps && ps.attributes && ps.attributes.current_qualifying_part) : null;
+    if (!part && /qualifying/i.test(label)) {
+      const list = (ps && ps.attributes && ps.attributes.drivers) || [];
+      part = [3, 2, 1].find(q => list.some(d => d[`q${q}_time`])) || null;
+    }
+    const fp = /practice\s*(\d)/i.exec(label);
+    const pl = part ? `${/sprint/i.test(label) ? 'SQ' : 'Q'}${part}` : (fp ? `FP${fp[1]}` : '');
+    const left = okState(tr) ? esc(tr.state) : '–';
+    return `${pl ? `<b>${pl}</b><span class="mut"> · </span>` : ''}<b>${left}</b><span class="mut"> left</span>`;
   }
 }
 
@@ -1530,6 +1640,86 @@ class F1TeamRadio extends F1Base {
   disconnectedCallback() { super.disconnectedCallback(); if (this._audio) { this._audio.pause(); this._audio = null; this._playing = null; } }
 }
 
+
+// ---------- Free Practice timing ----------
+// Sorted on best lap. Gap = to the fastest lap, Int = to the car ahead (both from best laps).
+// Sectors show the driver's current lap like the race standings: each sector keeps its last value,
+// the sector he is driving now is empty. In the pit lane the sector cells show PIT.
+const PRSEC = {};
+class F1Practice extends F1Base {
+  watch() { return ['positions', 'tyres', 'session', 'time_remaining']; }
+  getCardSize() { return 12; }
+  render() {
+    const ps = this.st('positions'), ses = this.st('session'), tr = this.st('time_remaining');
+    const title = this._config.title || (okState(ses) ? ses.state : 'Practice');
+    const extra = okState(tr) ? `${esc(tr.state)} left` : '';
+    const list = (ps && ps.attributes && ps.attributes.drivers) || [];
+    if (!list.length) return `${this.head(title, extra)}<div class="bd"><div class="empty">No timing data available.</div></div>`;
+    const tyres = {}; ((this.attr('tyres', 'drivers')) || []).forEach(t => { tyres[String(t.racing_number)] = t; });
+    const sesKey = `${okState(ses) ? ses.state : ''}|${(ses && ses.attributes && ses.attributes.session_key) || ''}`;
+    const best = d => d.best_lap_time_secs || lapSecs(d.best_lap_time);
+    const pos = d => parseInt(d.current_position) || 99;
+    const rows = list.slice().sort((x, y) => {
+      const a = best(x), b = best(y);
+      if (a != null && b != null) return a - b;
+      if (a != null) return -1;
+      if (b != null) return 1;
+      return pos(x) - pos(y);
+    });
+    const fastest = best(rows[0]);
+    const fastSec = [1, 2, 3].map(n => Math.min(...rows.map(x => x[`sector_${n}_overall_fastest`] && x[`sector_${n}`] != null ? Number(x[`sector_${n}`]) : Infinity)));
+    let prev = null;
+    const body = rows.map((d, i) => {
+      const rn = String(d.racing_number);
+      const out = d.retired || d.stopped || d.status === 'out';
+      const b = best(d);
+      const gap = b == null ? '–' : (i === 0 ? '' : `+${(b - fastest).toFixed(3)}`);
+      const intv = b == null || prev == null || i === 0 ? '' : `+${(b - prev).toFixed(3)}`;
+      if (b != null) prev = b;
+      // sectors of the current lap, held per driver
+      const hk = `${sesKey}|${rn}`;
+      const held = PRSEC[hk] || (PRSEC[hk] = [{}, {}, {}]);
+      const inPit = d.in_pit || d.status === 'pit_in' || d.pit_out || d.status === 'pit_out';
+      if (inPit) PRSEC[hk] = [{}, {}, {}];
+      else [1, 2, 3].forEach((n, k) => { const v = d[`sector_${n}`]; if (v != null) held[k] = { v, lap: d[`sector_${n}_lap`], o: d[`sector_${n}_overall_fastest`], p: d[`sector_${n}_personal_fastest`] }; });
+      const h = PRSEC[hk];
+      let lastN = d.last_completed_sector && d.last_completed_sector.number;
+      if (!lastN) {
+        let top = -1;
+        h.forEach((x, k) => { if (x.v != null) { const key = (Number(x.lap) || 0) * 3 + k; if (key > top) { top = key; lastN = k + 1; } } });
+      }
+      const nowIn = lastN ? (lastN % 3) + 1 : null;
+      let secCells;
+      if (out) secCells = '<td class="faint" colspan="3" style="text-align:center">Out</td>';
+      else if (inPit) secCells = `<td colspan="3" style="text-align:center"><span class="chip blue mini">${d.pit_out || d.status === 'pit_out' ? 'Pit out' : 'Pit'}</span></td>`;
+      else secCells = h.map((x, k) => {
+        if (x.v == null || k + 1 === nowIn) return '<td class="r faint"></td>';
+        const cls = x.o && Number(x.v) === fastSec[k] ? 'purple' : (x.o || x.p ? 'green' : 'yellow');
+        return `<td class="r ${cls}">${Number(x.v).toFixed(3)}</td>`;
+      }).join('');
+      const ls = d.last_lap_status || {};
+      const last = ls.time || (d.laps || {})[String(d.completed_laps || 0)] || null;
+      const lastCls = ls.overall_fastest ? 'purple' : (ls.personal_fastest ? 'green' : '');
+      const t = tyres[rn];
+      const tyre = t && t.compound ? `<span class="tyr">${tyreHtml(t.compound, t.compound_color, '')}<span class="age">${t.stint_laps != null ? esc(t.stint_laps) : ''}</span></span>` : '';
+      return `<tr class="${out ? 'out' : ''}">
+        <td class="pos">${i + 1}</td>
+        <td>${this.drvCell(d.tla, null, d.team_color)}</td>
+        <td class="r ${i === 0 && b != null ? 'purple' : ''}">${esc(d.best_lap_time || '–')}</td>
+        <td class="r mut">${gap}</td>
+        <td class="r">${intv}</td>
+        <td class="r mut">${esc(d.completed_laps != null ? d.completed_laps : '–')}</td>
+        ${secCells}
+        <td class="r ${lastCls}">${esc(last || '–')}</td>
+        <td class="r">${tyre}</td>
+      </tr>`;
+    }).join('');
+    return `${this.head(title, extra)}<div class="bd scroll"><table class="rt">
+      <tr><th class="r">P</th><th>Driver</th><th class="r">Best</th><th class="r">Gap</th><th class="r">Int</th><th class="r">Laps</th>
+        <th class="r">S1</th><th class="r">S2</th><th class="r">S3</th><th class="r">Last</th><th class="r">Tyre</th></tr>${body}</table></div>`;
+  }
+}
+
 // ---------- register ----------
 const CARDS = [
   ['f1-dash-banner', F1Banner, 'F1 flag banner'],
@@ -1544,14 +1734,17 @@ const CARDS = [
   ['f1-dash-race-control', F1RaceControl, 'F1 race control'],
   ['f1-dash-investigations', F1Investigations, 'F1 investigations & penalties'],
   ['f1-dash-pitstops', F1Pitstops, 'F1 pit stops & tyres'],
+  ['f1-dash-tyres', F1Tyres, 'F1 tyres'],
   ['f1-dash-tyre-stats', F1TyreStats, 'F1 tyre statistics'],
   ['f1-dash-standings', F1Standings, 'F1 standings'],
   ['f1-dash-calibration', F1Calibration, 'F1 time calibration'],
   ['f1-dash-replay', F1Replay, 'F1 replay controls'],
   ['f1-dash-race-header', F1RaceHeader, 'F1 race header'],
+  ['f1-dash-quali-header', F1QualiHeader, 'F1 qualifying header'],
   ['f1-dash-race-tower', F1RaceTower, 'F1 race standings'],
   ['f1-dash-strategy', F1Strategy, 'F1 tyre strategy'],
   ['f1-dash-team-radio', F1TeamRadio, 'F1 team radio'],
+  ['f1-dash-practice', F1Practice, 'F1 practice timing'],
 ];
 window.customCards = window.customCards || [];
 CARDS.forEach(([tag, cls, name]) => {
