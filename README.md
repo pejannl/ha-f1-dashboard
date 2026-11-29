@@ -1,6 +1,6 @@
 # F1 Dashboard Cards for Home Assistant
 
-[![Open in Marketplace](https://img.shields.io/badge/Open%20in-Marketplace-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pejannl&repository=ha-f1-dashboard&category=plugin)
+[![Open in Marketplace](https://img.shields.io/badge/Open%20in-Marketplace-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pejannl&repository=ha-f1-dashboard&category=plugin) [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a-coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/pejannl)
 
 A complete Formula 1 dashboard for Home Assistant, built on the data of the
 [F1 Sensor](https://github.com/Nicxe/f1_sensor) integration. All cards share one dark theme, so the
@@ -204,6 +204,12 @@ Option names: `session`, `status`, `lap_count`, `track_status`, `weather`, `form
   race, F1 Sensor has not seen the start and the column shows no changes.
 - The dashboard uses the *Formula1* font when it is available in the browser and falls back to a
   standard font otherwise. The font is not included.
+
+## Support
+
+If you enjoy this dashboard, you can buy me a coffee:
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a-coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/pejannl)
 
 ## Disclaimer
 
