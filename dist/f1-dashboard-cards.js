@@ -1,5 +1,5 @@
 /*
- * F1 dashboard cards v1.1.1 — own cards for the Formula 1 dashboard, one consistent theme.
+ * F1 dashboard cards v1.2.0 — own cards for the Formula 1 dashboard, one consistent theme.
  * Reads the F1 Sensor integration entities directly (no other F1 cards needed).
  * File: /config/www/f1-dashboard-cards.js  →  resource /local/f1-dashboard-cards.js (JavaScript module)
  *
@@ -7,7 +7,7 @@
  *   custom:f1-dash-banner          Safety car / VSC / red flag banner
  *   custom:f1-dash-session         Live session header (session, status, lap, time left, track status, weather)
  *   custom:f1-dash-timing          Lap times (race) or session results (practice)        mode: race | results
- *   custom:f1-dash-qualifying      Qualifying / Sprint Qualifying timing (Q1 / Q2 / Q3)
+ *   custom:f1-dash-qualifying      Qualifying / Sprint Qualifying timing (Q1 / Q2 / Q3)   minisectors: true | false
  *   custom:f1-dash-practice        Free Practice timing (best lap, gap, interval, laps, sectors, tyre)
  *   custom:f1-dash-conditions      Track conditions
  *   custom:f1-dash-next-race       Upcoming Grand Prix with countdown and weekend schedule
@@ -591,7 +591,100 @@ function qtimeStore(sesKey, rc, list) {
 
 // Columns: Q1 / Q2 / Q3 best, sectors of the current / last lap, last lap, tyre.
 // Sorted on the best time of the current part (between parts: the last part that has times).
+// ---------- Minisectors (F1 Sensor live/replay segment status, pushed over the websocket) ----------
+// F1 Sensor does not write segment statuses to entities; it streams them: f1_sensor/minisectors/subscribe.
+// Status codes from the F1 timing feed: 2051 fastest overall, 2049 personal best, 2048 recorded,
+// 0 / missing = not driven yet, 2064 = special (e.g. pit lane). Anything else is shown as unknown.
+const MS_ACTIVE_REPLAY = ['selected', 'loading', 'ready', 'seeking', 'playing', 'paused'];
+function msEntryId(card) {
+  if (card._config.f1_entry_id) return card._config.f1_entry_id;
+  const h = card._hass, ent = h.entities && h.entities[card.ent('session')];
+  const dev = ent && ent.device_id && h.devices && h.devices[ent.device_id];
+  return (dev && dev.config_entries && dev.config_entries[0]) || null;
+}
+function msContext(card) {
+  const rep = card.st('replay_status');
+  const replay = rep && MS_ACTIVE_REPLAY.includes(String(rep.state).toLowerCase());
+  const source = replay ? 'replay' : 'live';
+  const key = replay ? rep.attributes.selected_session_key : card.attr('session', 'session_key');
+  const entryId = msEntryId(card);
+  if (!entryId || key == null || !String(key).trim()) return null;
+  return { entryId, source, sessionKey: String(key) };
+}
+function msBlock(raw) {
+  const k = raw === 2051 ? 'o' : raw === 2049 ? 'p' : raw === 2048 ? 'r' : raw === 2064 ? 's' : (raw === 0 || raw == null) ? 'n' : 'u';
+  return `<i class="ms-${k}"></i>`;
+}
+function msStrip(driver, sector) {
+  const seg = driver && driver.sectors && driver.sectors[String(sector)] && driver.sectors[String(sector)].segments;
+  if (!seg) return '';
+  const idx = Object.keys(seg).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n < 32);
+  if (!idx.length) return '';
+  const n = Math.max(...idx) + 1;
+  return `<div class="ms">${Array.from({ length: n }, (_, i) => msBlock(seg[String(i)])).join('')}</div>`;
+}
+const MS_STYLE = `<style>
+.ms { display:flex; justify-content:flex-end; gap:2px; margin-top:3px; line-height:0; }
+.ms i { display:block; width:6px; height:6px; flex:none; background:#3a3a4a; }
+.ms .ms-o { background:var(--f1-purple); transform:rotate(45deg) scale(.82); }
+.ms .ms-p { background:var(--f1-green); border-radius:50%; }
+.ms .ms-r { background:var(--f1-yellow); }
+.ms .ms-s { background:var(--f1-blue); border-radius:50%; transform:scale(.6); }
+.ms .ms-u { background:var(--f1-faint); }
+td.sx { vertical-align:top; }
+</style>`;
+
 class F1Qualifying extends F1Base {
+  // ---- minisector subscription (option minisectors: false switches it off) ----
+  _update() { this._msEnsure(); super._update(); }
+  disconnectedCallback() { super.disconnectedCallback(); this._msStop(); }
+  _msOn() { return this._config && this._config.minisectors !== false; }
+  _msEnsure() {
+    if (!this._hass || !this._config) return;
+    const ctx = this._msOn() && this.isConnected ? msContext(this) : null;
+    const key = ctx ? JSON.stringify(ctx) : null;
+    if (key === this._msKey) return;
+    this._msStop();
+    this._msKey = key;
+    if (!ctx || !this._hass.connection || !this._hass.connection.subscribeMessage) return;
+    const myKey = key;
+    this._msSeq = null; this._msGen = null;
+    this._hass.connection.subscribeMessage(m => this._msMessage(m, myKey), {
+      type: 'f1_sensor/minisectors/subscribe', protocol_version: 1,
+      entry_id: ctx.entryId, source: ctx.source, session_key: ctx.sessionKey,
+    }).then(unsub => { if (this._msKey === myKey) this._msUnsub = unsub; else unsub(); })
+      .catch(() => { if (this._msKey === myKey) { this._msDrivers = null; } });
+  }
+  _msStop() {
+    if (this._msUnsub) { try { this._msUnsub(); } catch (e) { /* already gone */ } }
+    this._msUnsub = null; this._msKey = null; this._msDrivers = null;
+    if (this._msTimer) { clearTimeout(this._msTimer); this._msTimer = null; }
+  }
+  _msMessage(m, myKey) {
+    if (!m || this._msKey !== myKey) return;
+    if (m.type === 'unavailable') { this._msDrivers = null; this._msGen = m.generation; this._msSeq = m.sequence; }
+    else if (m.type === 'snapshot') { this._msDrivers = m.drivers || {}; this._msGen = m.generation; this._msSeq = m.sequence; }
+    else if (m.generation !== this._msGen || m.sequence !== this._msSeq + 1) {
+      // missed a message: start over with a fresh snapshot
+      this._msStop(); this._key = null; this._update(); return;
+    } else {
+      const cur = this._msDrivers || {};
+      if (m.type === 'delta') {
+        Object.entries(m.drivers || {}).forEach(([nr, d]) => {
+          const t = cur[nr] = cur[nr] || { sectors: {} };
+          Object.entries((d && d.sectors) || {}).forEach(([sn, sv]) => {
+            const ts = t.sectors[sn] = t.sectors[sn] || { segments: {} };
+            Object.assign(ts.segments, (sv && sv.segments) || {});
+          });
+        });
+      } else if (m.type === 'reset' && m.scope && Array.isArray(m.scope.drivers)) {
+        m.scope.drivers.forEach(nr => { const k = String(nr); if (m.drivers && m.drivers[k]) cur[k] = m.drivers[k]; else delete cur[k]; });
+      }
+      this._msDrivers = cur; this._msSeq = m.sequence;
+    }
+    // redraw at most twice a second
+    if (!this._msTimer) this._msTimer = setTimeout(() => { this._msTimer = null; this._key = null; super._update(); }, 500);
+  }
   watch() { return ['positions', 'tyres', 'session', 'time_remaining', 'race_control']; }
   getCardSize() { return 10; }
   render() {
@@ -678,12 +771,14 @@ class F1Qualifying extends F1Base {
       const ko = (d.q1_knocked_out && part > 1) || (d.q2_knocked_out && part > 2);
       const held = heldBy[d.racing_number];
       const fin = held.fin;
+      const msd = this._msDrivers && this._msDrivers[String(d.racing_number)];
       const sec = n => {
         const c = held.sec[n - 1] || {};
-        if (c.v == null) return '<td class="r faint">–</td>';
+        const strip = msd ? msStrip(msd, n - 1) : '';
+        if (c.v == null) return `<td class="r faint sx">–${strip}</td>`;
         // purple only for the current fastest; an older fastest sector (beaten since) turns green
         const cls = c.o && Number(c.v) === fastestSec[n - 1] ? 'purple' : (c.o || c.p ? 'green' : 'yellow');
-        return `<td class="r ${cls}">${Number(c.v).toFixed(3)}</td>`;
+        return `<td class="r ${cls} sx">${Number(c.v).toFixed(3)}${strip}</td>`;
       };
       const t = tyres[String(d.racing_number)];
       const st = (fin ? ' <span title="Chequered flag" style="font-size:14px">🏁</span>' : '')
@@ -698,7 +793,7 @@ class F1Qualifying extends F1Base {
         <td class="r">${t ? `<span class="tyr">${tyreHtml(t.compound, t.compound_color, '')}<span class="age">${t.stint_laps != null ? esc(t.stint_laps) : ''}</span></span>` : ''}</td>
       </tr>`;
     }).join('');
-    return `${this.head(title, extra)}<div class="bd scroll"><table>
+    return `${this._msOn() ? MS_STYLE : ''}${this.head(title, extra)}<div class="bd scroll"><table>
       <tr><th class="r">P</th><th>Driver</th><th class="r">${qn(1)}</th><th class="r">${qn(2)}</th><th class="r">${qn(3)}</th>
         <th class="r">S1</th><th class="r">S2</th><th class="r">S3</th><th class="r">Last lap</th><th class="r">Tyre</th></tr>${body}</table></div>`;
   }
