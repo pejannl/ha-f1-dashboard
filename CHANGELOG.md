@@ -1,5 +1,19 @@
 # Release notes
 
+## 1.2.1 – 2026-12-10
+
+### Changed
+- **New font: Barlow Condensed** for all cards (regular to extra bold), a condensed typeface in the style of
+  F1 graphics. Table text is slightly larger (15 px) and card titles 16 px, so the narrower letters stay easy
+  to read on a 10" tablet.
+- The font files ship with the cards in a new `fonts/` folder next to `f1-dashboard-cards.js`
+  (Barlow Condensed, SIL Open Font License 1.1, see `fonts/OFL.txt`). If the folder is missing, the cards
+  fall back to the device's own font.
+
+### Upgrading from 1.2.0
+- Replace `f1-dashboard-cards.js` and add the `fonts` folder (5 font files and `OFL.txt`) next to it.
+  The dashboard configuration does not change.
+
 ## 1.2.0 – 2026-12-10
 
 ### Added
