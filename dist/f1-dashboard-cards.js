@@ -1,5 +1,5 @@
 /*
- * F1 dashboard cards v1.2.0 — own cards for the Formula 1 dashboard, one consistent theme.
+ * F1 dashboard cards v1.2.1 — own cards for the Formula 1 dashboard, one consistent theme.
  * Reads the F1 Sensor integration entities directly (no other F1 cards needed).
  * File: /config/www/f1-dashboard-cards.js  →  resource /local/f1-dashboard-cards.js (JavaScript module)
  *
@@ -25,6 +25,7 @@
  * Every card accepts `title` and the entity options listed in DEFAULTS; defaults match the F1 Sensor entity IDs.
  * Live data stays visible for 15 minutes after the sensors stop delivering it (end of session).
  * Load through f1-dashboard-loader.js so the browser fetches this file fresh on every page load.
+ * Font: Barlow Condensed (SIL Open Font License 1.1), loaded from the fonts/ folder next to this file.
  */
 
 const DEFAULTS = {
@@ -72,6 +73,18 @@ const DEFAULTS = {
 };
 
 // ---------- theme (one place for the whole dashboard) ----------
+// ---------- font: Barlow Condensed from ./fonts (next to this file) ----------
+(function loadF1Font() {
+  if (window.__f1dashFont || !window.FontFace || !document.fonts) return;
+  window.__f1dashFont = true;
+  [400, 500, 600, 700, 800].forEach(w => {
+    const url = new URL(`fonts/barlow-condensed-latin-${w}-normal.woff2`, import.meta.url).href;
+    const face = new FontFace('Barlow Condensed', `url("${url}")`, { weight: String(w), style: 'normal', display: 'swap' });
+    document.fonts.add(face);
+    face.load().catch(() => document.fonts.delete(face));   // missing file: fall back to the next font
+  });
+})();
+
 const STYLE = `
 :host { display:block; }
 ha-card { display:block;
@@ -80,12 +93,12 @@ ha-card { display:block;
   --f1-text:#f3f3f6; --f1-muted:#9a9aab; --f1-faint:#6c6c80;
   --f1-red:#e10600; --f1-green:#00d26a; --f1-purple:#b14cff; --f1-yellow:#ffd400; --f1-blue:#2f8bff;
   background:var(--f1-surface); color:var(--f1-text); border:1px solid var(--f1-line); border-radius:14px;
-  overflow:hidden; font-family:'Formula1','Titillium Web',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  overflow:hidden; font-family:'Barlow Condensed','Formula1','Titillium Web',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   box-shadow:none;
 }
 .hd { display:flex; align-items:center; gap:10px; padding:12px 14px 10px; border-bottom:1px solid var(--f1-line); }
 .hd .bar { width:4px; height:18px; border-radius:2px; background:var(--f1-red); flex:none; }
-.hd .t { font-size:13px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; flex:1; min-width:0;
+.hd .t { font-size:16px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; flex:1; min-width:0;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hd .x { font-size:12px; color:var(--f1-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .bd { padding:8px 14px 12px; }
@@ -93,7 +106,7 @@ ha-card { display:block;
 .num { font-variant-numeric:tabular-nums; }
 .mut { color:var(--f1-muted); }
 .faint { color:var(--f1-faint); }
-table { width:100%; border-collapse:collapse; font-size:13px; }
+table { width:100%; border-collapse:collapse; font-size:15px; }
 th { text-align:left; font-size:10px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--f1-faint);
   padding:6px 6px; border-bottom:1px solid var(--f1-line); white-space:nowrap; }
 td { padding:6px 6px; border-bottom:1px solid rgba(255,255,255,.04); white-space:nowrap; font-variant-numeric:tabular-nums; }
