@@ -1,5 +1,19 @@
 # Release notes
 
+## 1.2.0 – 2026-12-10
+
+### Added
+- **Minisectors in the qualifying table.** Under each S1 / S2 / S3 time, `f1-dash-qualifying` now shows a strip of
+  small blocks, one per minisector of that sector: purple diamond = fastest overall, green dot = personal best,
+  yellow square = recorded, grey = not driven yet. Works live and with F1 Sensor's Replay.
+- The data comes straight from F1 Sensor's minisector stream (`f1_sensor/minisectors/subscribe`); no extra entities
+  or helpers are needed. The F1 Sensor entry is found automatically; set `f1_entry_id` on the card only if you have
+  more than one F1 Sensor entry.
+- New card option `minisectors: false` hides the strips.
+
+### Upgrading from 1.1.1
+- Replace `f1-dashboard-cards.js`. The dashboard configuration does not change.
+
 ## 1.1.1 – 2026-11-29
 
 ### Fixed
