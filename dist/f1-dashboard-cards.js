@@ -1,5 +1,5 @@
 /*
- * F1 dashboard cards v1.2.1 — own cards for the Formula 1 dashboard, one consistent theme.
+ * F1 dashboard cards v1.2.2 — own cards for the Formula 1 dashboard, one consistent theme.
  * Reads the F1 Sensor integration entities directly (no other F1 cards needed).
  * File: /config/www/f1-dashboard-cards.js  →  resource /local/f1-dashboard-cards.js (JavaScript module)
  *
@@ -22,6 +22,9 @@
  *   custom:f1-dash-calibration     Live delay / time calibration controls
  *   custom:f1-dash-replay          Replay controls
  *
+ * Favorite driver: tap a driver's code in any card to make him the F1 Sensor favorite driver
+ *   (select.f1_favorite_driver); tap him again to clear it. The favorite's code is shown in green,
+ *   also inside Race Control messages.
  * Every card accepts `title` and the entity options listed in DEFAULTS; defaults match the F1 Sensor entity IDs.
  * Live data stays visible for 15 minutes after the sensors stop delivering it (end of session).
  * Load through f1-dashboard-loader.js so the browser fetches this file fresh on every page load.
@@ -70,6 +73,7 @@ const DEFAULTS = {
   replay_status: 'sensor.f1_system_f1_replay_status',
   three_hour: 'sensor.f1_session_f1_race_time_to_three_hour_limit',
   team_radio: 'sensor.f1_drivers_f1_team_radio',
+  favorite: 'select.f1_favorite_driver',
 };
 
 // ---------- theme (one place for the whole dashboard) ----------
@@ -116,6 +120,8 @@ td.pos { width:22px; font-weight:700; color:var(--f1-muted); text-align:right; p
 .drv { display:flex; align-items:center; gap:8px; min-width:0; }
 .stripe { width:4px; height:18px; border-radius:2px; flex:none; background:var(--f1-faint); }
 .tla { font-weight:700; letter-spacing:.04em; }
+.tla.fav { color:var(--f1-green); }
+[data-fav] { cursor:pointer; }
 .nm { color:var(--f1-muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; }
 .chip { display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700;
   letter-spacing:.06em; text-transform:uppercase; background:var(--f1-raised); color:var(--f1-text); white-space:nowrap; }
@@ -295,12 +301,12 @@ class F1Base extends HTMLElement {
   _update() {
     if (!this._hass || !this._config) return;
     const key = JSON.stringify(this.watch().map(n => { const s = this.st(n); return s ? [s.state, s.last_updated] : null; }))
-      + (this.tick() ? Math.floor(Date.now() / this.tick()) : '');
+      + (this.tick() ? Math.floor(Date.now() / this.tick()) : '') + '|' + this.favTla();
     if (key === this._key) return;
     this._key = key;
     if (!this.shadowRoot) {
       this.attachShadow({ mode: 'open' });
-      this.shadowRoot.addEventListener('click', e => { if (!this._kioskClick(e)) this._onClick(e); });
+      this.shadowRoot.addEventListener('click', e => { if (!this._kioskClick(e) && !this._favClick(e)) this._onClick(e); });
       this.shadowRoot.addEventListener('change', e => this._onChange(e));
     }
     let body;
@@ -344,7 +350,32 @@ class F1Base extends HTMLElement {
     return { byNum, byTla, byTeam };
   }
   drvCell(tla, sub, color) {
-    return `<div class="drv"><span class="stripe" style="background:${esc(color || 'var(--f1-faint)')}"></span><span class="tla">${esc(tla || '–')}</span>${sub ? `<span class="nm">${esc(sub)}</span>` : ''}</div>`;
+    return `<div class="drv"><span class="stripe" style="background:${esc(color || 'var(--f1-faint)')}"></span>${this.tlaHtml(tla)}${sub ? `<span class="nm">${esc(sub)}</span>` : ''}</div>`;
+  }
+  // ---- favorite driver (F1 Sensor select.f1_favorite_driver, options are driver codes) ----
+  favTla() {
+    const s = this._hass && this._hass.states[this.ent('favorite')];
+    const opts = (s && s.attributes && s.attributes.options) || [];
+    return okState(s) && opts.includes(s.state) && s.state !== opts[0] ? s.state : '';
+  }
+  // driver code; tappable (sets the favorite) unless tap is false
+  tlaHtml(tla, extraStyle, tap) {
+    const t = tla || '–';
+    const fav = tla && tla === this.favTla() ? ' fav' : '';
+    const data = tla && tap !== false ? ` data-fav="${esc(tla)}"` : '';
+    return `<span class="tla${fav}"${data}${extraStyle ? ` style="${extraStyle}"` : ''}>${esc(t)}</span>`;
+  }
+  _favClick(e) {
+    const el = e.composedPath().find(x => x.dataset && x.dataset.fav);
+    if (!el) return false;
+    e.stopPropagation();
+    const id = this.ent('favorite'), s = this._hass.states[id];
+    const opts = (s && s.attributes && s.attributes.options) || [];
+    if (!opts.length) { this._toast('Favorite driver is not available in F1 Sensor'); return true; }
+    const tla = el.dataset.fav;
+    if (tla !== this.favTla() && !opts.includes(tla)) { this._toast(`${tla} is not in the favorite driver list`); return true; }
+    this.call('select', 'select_option', { entity_id: id, option: tla === this.favTla() ? opts[0] : tla });
+    return true;
   }
   call(domain, service, data) { this._hass.callService(domain, service, data); }
   // option kiosk_toggle: <input_boolean>. Tapping the card's title switches that helper, which the dashboard's
@@ -799,7 +830,7 @@ class F1Qualifying extends F1Base {
       const ll = fin ? fin.ll : lastLap(d, held);
       return `<tr class="${ko ? 'ko' : ''}">
         <td class="pos">${i + 1}</td>
-        <td><div class="drv"><span class="stripe" style="background:${esc(d.team_color || 'var(--f1-faint)')}"></span><span class="tla">${esc(d.tla || '–')}</span>${st}</div></td>
+        <td><div class="drv"><span class="stripe" style="background:${esc(d.team_color || 'var(--f1-faint)')}"></span>${this.tlaHtml(d.tla)}${st}</div></td>
         ${qCell(d, 1)}${qCell(d, 2)}${qCell(d, 3)}
         ${sec(1)}${sec(2)}${sec(3)}
         <td class="r">${ll && qs.isDeleted(d.racing_number, ll) ? `<s class="red" title="Time deleted">${esc(ll)}</s>` : esc(ll || '–')}</td>
@@ -1017,10 +1048,13 @@ class F1RaceControl extends F1Base {
     if (kept.length > 30) kept.length = 30;
     if (added) store.save(store.data);
     hist = kept.slice(0, Number(this._config.max || 10));
+    const fav = this.favTla();
+    const favRe = fav && /^[A-Z]{3}$/.test(fav) ? new RegExp(`\\b${fav}\\b`, 'g') : null;
+    const msgHtml = t => { const h = esc(t); return favRe ? h.replace(favRe, `<span class="tla fav">${fav}</span>`) : h; };
     const body = hist.map(m => {
       const f = String(m.flag || (m.category === 'SafetyCar' ? 'SC' : '')).toUpperCase();
       return `<div class="msg"><div class="flag" style="background:${FLAG_COLORS[f] || 'var(--f1-faint)'}"></div>
-        <div class="tm">${fmtTime(toDate(m.utc))}</div><div class="txt">${esc(m.message)}</div></div>`;
+        <div class="tm">${fmtTime(toDate(m.utc))}</div><div class="txt">${msgHtml(m.message)}</div></div>`;
     }).join('');
     const vis = this._config.visible ? ` data-visible="${Number(this._config.visible)}"` : '';
     return `${this.head(title)}<div class="bd" data-scroll="rc"${vis}>${body}</div>`;
@@ -1036,7 +1070,7 @@ class F1Investigations extends F1Base {
     const title = this._config.title || 'Investigations & penalties';
     const a = (s && s.attributes) || {};
     const { byTla } = this.driverMaps();
-    const drv = list => (list || []).map(t => `<span class="drv" style="display:inline-flex;margin-right:8px"><span class="stripe" style="height:14px;background:${esc((byTla[t] || {}).team_color || 'var(--f1-faint)')}"></span><span class="tla">${esc(t)}</span></span>`).join('');
+    const drv = list => (list || []).map(t => `<span class="drv" style="display:inline-flex;margin-right:8px"><span class="stripe" style="height:14px;background:${esc((byTla[t] || {}).team_color || 'var(--f1-faint)')}"></span>${this.tlaHtml(t)}</span>`).join('');
     const item = (x, chip) => `<div class="msg" style="align-items:flex-start"><div class="tm">${x.lap != null ? `L${esc(x.lap)}` : fmtTime(toDate(x.utc))}</div>
       <div class="txt">${drv(x.drivers || (x.driver ? [x.driver] : []))}${chip}
         <div class="mut" style="font-size:12px;margin-top:2px">${esc(x.penalty ? `${x.penalty}${x.reason ? ' – ' + x.reason : ''}` : [x.location, x.reason].filter(Boolean).join(' · '))}</div></div></div>`;
@@ -1170,7 +1204,7 @@ class F1TyreStats extends F1Base {
       const c = comps[n] || {};
       const best = (c.best_times || []).map((b, i) => `<div class="drv" style="justify-content:flex-end">
           <span class="stripe" style="height:12px;background:${esc((byTla[b.tla] || {}).team_color || 'var(--f1-faint)')}"></span>
-          <span class="tla">${esc(b.tla)}</span><span class="${i === 0 && n === s.state ? 'purple' : ''}" style="min-width:66px;text-align:right">${esc(b.time)}</span></div>`).join('');
+          ${this.tlaHtml(b.tla)}<span class="${i === 0 && n === s.state ? 'purple' : ''}" style="min-width:66px;text-align:right">${esc(b.time)}</span></div>`).join('');
       return `<tr>
         <td>${tyreHtml(n, c.compound_color, `<span style="color:var(--f1-text);font-weight:700">${esc(n.charAt(0) + n.slice(1).toLowerCase())}</span>`)}
           <div class="nm" style="margin-top:4px">${esc(c.total_laps != null ? c.total_laps : 0)} laps · ${esc(c.sets_used != null ? c.sets_used : 0)} new sets</div></td>
@@ -1557,7 +1591,7 @@ class F1RaceTower extends F1Base {
         : `<span class="${intS != null && intS < 1 ? 'green' : ''}">${esc(d.interval_to_position_ahead || '–')}</span><span class="sub">${esc(d.gap_to_leader || '')}</span>`;
       return `<tr class="${out ? 'out' : ''}">
         <td class="pos">${esc(d.current_position || '–')}</td>${chg}
-        <td><div class="drv"><span class="stripe" style="background:${esc(d.team_color || 'var(--f1-faint)')}"></span><span class="tla">${esc(d.tla || '–')}</span>${marks ? ` ${marks}` : ''}</div></td>
+        <td><div class="drv"><span class="stripe" style="background:${esc(d.team_color || 'var(--f1-faint)')}"></span>${this.tlaHtml(d.tla)}${marks ? ` ${marks}` : ''}</div></td>
         <td class="r">${intGap}</td>
         ${secCells}
         <td class="r ${lastCls}">${esc(last || '–')}</td>
@@ -1633,7 +1667,7 @@ class F1Strategy extends F1Base {
       return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;${d.retired || d.stopped ? 'opacity:.45' : ''}">
         <span class="pos" style="width:18px;text-align:right;color:var(--f1-faint);font-weight:700;font-size:12px">${esc(d.current_position || '')}</span>
         <span class="stripe" style="height:14px;background:${esc(d.team_color || 'var(--f1-faint)')}"></span>
-        <span class="tla" style="width:34px;font-size:12px">${esc(d.tla)}</span>
+        ${this.tlaHtml(d.tla, 'width:34px;font-size:12px')}
         <div class="stint">${segs}</div></div>`;
     }).join('');
     return `${this.head(title, `Lap ${lapNow} / ${total}`)}<div class="bd">${body}</div>`;
@@ -1712,7 +1746,7 @@ class F1TeamRadio extends F1Base {
       return `<div class="radio${on ? ' on' : ''}" data-clip="${esc(m.clip_url || '')}" title="${esc(txt || (m.clip_url ? 'Click to play' : 'No audio'))}">
         <ha-icon icon="${on ? 'mdi:stop-circle' : 'mdi:play-circle'}"></ha-icon>
         <span class="stripe" style="height:14px;background:${esc(m.team_color || 'var(--f1-faint)')}"></span>
-        <span class="tla">${esc(m.driver_tla || m.racing_number || '–')}</span>
+        ${m.driver_tla ? this.tlaHtml(m.driver_tla, '', false) : `<span class="tla">${esc(m.racing_number || '–')}</span>`}
         <span class="nm" style="flex:1;min-width:0;white-space:nowrap">${esc(txt ? `“${txt}”` : (m.team_name || ''))}</span>
         <span class="faint" style="font-size:12px;font-variant-numeric:tabular-nums">${fmtTime(toDate(m.utc))}</span>
         ${on ? '<div class="prog"><div></div></div>' : ''}</div>`;
