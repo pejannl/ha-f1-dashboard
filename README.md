@@ -37,6 +37,8 @@ and sidebar – handy on a TV or a wall tablet (optional, see *Kiosk mode*).
 - Home Assistant 2026.1 or newer (tested on 2026.10 and 2026.11).
 - [F1 Sensor](https://github.com/Nicxe/f1_sensor) **6.1.0 or newer**, with live data switched on.
   Team radio, pit stop details and replay need F1TV access in F1 Sensor (see *F1 account* below).
+- For the favorite driver: **Favorite Driver must be enabled in F1 Sensor** (it is off by default),
+  see *Favorite driver* below.
 - The helpers `input_boolean.f1_session_active` and `input_text.f1_last_session`, and the automations
   *F1 Session Active Window* and *F1 Last Session* (see `homeassistant/f1_dashboard_package.yaml`).
 - The template sensor `sensor.f1_weekend_phase` (see `homeassistant/f1_weekend_phase.yaml`),
@@ -65,6 +67,20 @@ Access is set up in F1 Sensor itself, not in this dashboard. See
 what each access level provides, and how the token is renewed. According to that page these
 access levels are observations from tests, not guarantees from Formula 1, and the sign-in lasts
 about 30 days.
+
+## Favorite driver
+
+Tap a driver's three-letter code in any card (race standings, qualifying, practice, tyres,
+results, standings, penalties) to make him your favorite driver; tap him again to clear it.
+The favorite's code is shown in green everywhere, also inside the race control messages. This
+works in races, sprints, qualifying and practice.
+
+The dashboard uses F1 Sensor's own favorite driver setting (`select.f1_favorite_driver`), so the
+same choice is available to your automations.
+
+> **Favorite Driver must be enabled in F1 Sensor.** It is an opt-in feature of F1 Sensor and is
+> off by default. Until it is enabled, the codes are shown as normal and tapping one shows the
+> message *Favorite driver is not available in F1 Sensor*.
 
 ## Installation
 
@@ -159,7 +175,7 @@ Option names: `session`, `status`, `lap_count`, `track_status`, `weather`, `form
 `time_remaining`, `safety_car`, `overtake`, `positions`, `drivers`, `tyres`, `pitstops`,
 `tyre_stats`, `race_control`, `investigations`, `team_radio`, `three_hour`, `next_race`, `season`,
 `season_results`, `last_race`, `sprint_results`, `starting_grid`, `driver_standings`,
-`constructor_standings`, plus the calibration and replay entities.
+`constructor_standings`, `favorite`, plus the calibration and replay entities.
 
 ## Cards
 
@@ -202,8 +218,9 @@ Option names: `session`, `status`, `lap_count`, `track_status`, `weather`, `form
 - Live data stays on screen for 15 minutes after a session ends, in the layout of that session.
 - Places gained/lost use the grid position F1 Sensor reports. When a replay is started halfway a
   race, F1 Sensor has not seen the start and the column shows no changes.
-- The dashboard uses the *Formula1* font when it is available in the browser and falls back to a
-  standard font otherwise. The font is not included.
+- The cards use the **Barlow Condensed** font, which ships with the cards in the `fonts/` folder
+  next to `f1-dashboard-cards.js` (SIL Open Font License 1.1, see `fonts/OFL.txt`). If that folder
+  is missing, the cards fall back to the device's own font.
 
 ## Support
 

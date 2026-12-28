@@ -1,5 +1,18 @@
 # Release notes
 
+## 1.2.2 – 2026-12-28
+
+### Added
+- **Favorite driver.** Tap a driver's code in any card to make him the favorite driver; tap him
+  again to clear it. The favorite's code is shown in green in all cards, also inside race control
+  messages. Works in races, sprints, qualifying and practice.
+- Uses F1 Sensor's own favorite driver setting (`select.f1_favorite_driver`, card option `favorite`).
+  **Favorite Driver must be enabled in F1 Sensor**; it is off by default.
+
+### Upgrading from 1.2.1
+- Replace `f1-dashboard-cards.js` and enable Favorite Driver in F1 Sensor.
+  The dashboard configuration does not change.
+
 ## 1.2.1 – 2026-12-10
 
 ### Changed
